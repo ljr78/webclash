@@ -1,0 +1,19 @@
+[Unit]
+Description=mihomo proxy core (webclash)
+Documentation=https://github.com/MetaCubeX/mihomo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+ExecStartPre=/bin/mkdir -p /var/log/webclash /etc/mihomo/providers
+ExecStart=/opt/webclash/bin/mihomo -d /etc/mihomo
+Restart=always
+RestartSec=3
+LimitNOFILE=1048576
+StandardOutput=append:/var/log/webclash/mihomo.log
+StandardError=append:/var/log/webclash/mihomo.log
+
+[Install]
+WantedBy=multi-user.target

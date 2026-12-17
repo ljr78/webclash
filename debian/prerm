@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ] || [ "$1" = "deconfigure" ]; then
+  systemctl stop webclash.service 2>/dev/null || true
+  systemctl stop mihomo.service 2>/dev/null || true
+  systemctl disable webclash.service 2>/dev/null || true
+  systemctl disable mihomo.service 2>/dev/null || true
+fi
+exit 0

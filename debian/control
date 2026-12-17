@@ -1,0 +1,13 @@
+Package: webclash
+Version: 1.3.39
+Section: net
+Priority: optional
+Architecture: amd64
+Depends: python3 (>= 3.9), systemd, ca-certificates
+Conflicts: proxy-panel
+Replaces: proxy-panel
+Maintainer: Liu Shengxin <admin@local>
+Installed-Size: 45000
+Description: WebClash 机场订阅代理管理器（Web 管理 + mihomo 内核）
+ 通过网页管理机场订阅：解析订阅列出全部代理服务器，实时测速、
+ 一键切换节点，对外提供 7890 混合代理端口，Web 管理端口 36688。
