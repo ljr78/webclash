@@ -12,28 +12,48 @@ WebClash (webclash)
 """
 
 import base64
-import binascii
 import hashlib
-import concurrent.futures
-import gzip
 import json
 import os
-import platform
 import re
-import secrets
-import shutil
 import socket
 import subprocess
 import threading
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 APP_NAME = "WebClash"
-APP_VERSION = "1.3.39"
+APP_VERSION = "1.3.40"
+
+# ---- 延迟加载的重型模块 -------------------------------------------------
+# urllib.request 会连带 http.client / ssl / email，concurrent.futures 也不轻。
+# 这些只在拉订阅、测速、更新内核时才用到，启动阶段不必导入，因此改成首次用时再导入：
+# 冷启动少 15ms 左右，进程能更早开始监听端口。
+_urllib_request = None
+
+
+def _ureq():
+    """按需导入 urllib.request（首次调用后缓存）"""
+    global _urllib_request
+    mod = _urllib_request
+    if mod is None:
+        import urllib.request as mod
+        _urllib_request = mod
+    return mod
+
+
+def _pool(max_workers):
+    """按需导入线程池"""
+    from concurrent.futures import ThreadPoolExecutor
+    return ThreadPoolExecutor(max_workers=max_workers)
+
+
+def _token_hex(n):
+    """按需导入 secrets 生成随机串"""
+    import secrets
+    return secrets.token_hex(n)
 FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24"><defs><linearGradient id="t" x1="2" y1="1" x2="22" y2="23" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5b8cff"/><stop offset=".55" stop-color="#3b82f6"/><stop offset="1" stop-color="#0fb6d6"/></linearGradient></defs><rect width="24" height="24" rx="6.4" fill="url(#t)"/><path d="M19.4 13.2A8.7 8.7 0 0 1 11.2 20.4" fill="none" stroke="#fff" stroke-opacity=".34" stroke-width="1.2" stroke-linecap="round"/><path d="M13.6 2.9 5.2 13.2h5.1l-.9 8.1 8.6-11.2h-5.2z" fill="#fff"/></svg>"""
 
 
@@ -117,10 +137,10 @@ def load_conf():
                 except Exception:
                     pass
         if not conf.get("secret"):
-            conf["secret"] = secrets.token_hex(16)
+            conf["secret"] = _token_hex(16)
             dirty = True
         if not conf.get("pass_salt"):
-            conf["pass_salt"] = secrets.token_hex(8)
+            conf["pass_salt"] = _token_hex(8)
             conf["pass_sha256"] = hash_pass("888888", conf["pass_salt"])
             dirty = True
         if conf.get("sub_url") and not conf.get("airports"):
@@ -163,6 +183,7 @@ def save_conf(conf):
         # 落盘前先留一份备份，主文件损坏时还能读回来
         if os.path.exists(CONF_PATH):
             try:
+                import shutil
                 shutil.copy2(CONF_PATH, CONF_PATH + ".bak")
             except OSError:
                 pass
@@ -244,7 +265,7 @@ def local_opener():
     global _local_opener
     with _opener_lock:
         if _local_opener is None:
-            _local_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            _local_opener = _ureq().build_opener(_ureq().ProxyHandler({}))
         return _local_opener
 
 
@@ -257,7 +278,7 @@ def api(method, path, body=None, timeout=8):
     if body is not None:
         data = json.dumps(body).encode("utf-8")
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    req = _ureq().Request(url, data=data, headers=headers, method=method)
     with local_opener().open(req, timeout=timeout) as r:
         raw = r.read()
     if not raw:
@@ -399,7 +420,7 @@ def exit_ip_test():
     def one(key, handler):
         item = {"ip": "", "country": "", "error": ""}
         try:
-            op = urllib.request.build_opener(handler)
+            op = _ureq().build_opener(handler)
             r = op.open("http://ip-api.com/json/?fields=status,country,regionName,city,query&lang=zh-CN",
                         timeout=10)
             d = json.loads(r.read().decode("utf-8", "ignore"))
@@ -411,9 +432,9 @@ def exit_ip_test():
 
     # 两条链路并行探测：最坏情况从 24 秒缩到 10 秒左右
     out = {}
-    jobs = [("proxy", urllib.request.ProxyHandler({"http": proxy, "https": proxy})),
-            ("direct", urllib.request.ProxyHandler({}))]
-    with ThreadPoolExecutor(max_workers=2) as ex:
+    jobs = [("proxy", _ureq().ProxyHandler({"http": proxy, "https": proxy})),
+            ("direct", _ureq().ProxyHandler({}))]
+    with _pool(2) as ex:
         for k, v in ex.map(lambda a: one(*a), jobs):
             out[k] = v
     return out
@@ -476,8 +497,8 @@ def site_probe(site):
          "ms": 0, "error": "", "at": int(time.time())}
     t0 = time.time()
     try:
-        op = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
-        req = urllib.request.Request(site["url"], method="GET",
+        op = _ureq().build_opener(_ureq().ProxyHandler({"http": proxy, "https": proxy}))
+        req = _ureq().Request(site["url"], method="GET",
                                      headers={"User-Agent": SITE_UA, "Accept": "*/*",
                                               "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
                                               "Range": "bytes=0-4095"})
@@ -501,7 +522,7 @@ def site_probe(site):
 def site_test(keys):
     picked = [s for s in SITES if (not keys or s["key"] in keys)]
     res = []
-    with ThreadPoolExecutor(max_workers=8) as ex:
+    with _pool(8) as ex:
         for one in ex.map(site_probe, picked):
             res.append(one)
     def upd(c):
@@ -564,7 +585,7 @@ def _b64try(s):
     pad = (-len(s)) % 4
     try:
         return base64.b64decode(s + "=" * pad)
-    except (binascii.Error, ValueError):
+    except ValueError:            # binascii.Error 是 ValueError 的子类，一个分支够了
         return None
 
 
@@ -1054,7 +1075,7 @@ def _parse_userinfo(headers):
 
 def fetch_subscription(url, timeout=40):
     """拉订阅：显式忽略系统代理环境变量，并带上机场认的 UA（默认 python-urllib 常被 403）"""
-    req = urllib.request.Request(url, headers={"User-Agent": "clash-verge/v1.5.11", "Accept": "*/*"})
+    req = _ureq().Request(url, headers={"User-Agent": "clash-verge/v1.5.11", "Accept": "*/*"})
     with local_opener().open(req, timeout=timeout) as r:
         body = r.read()
         hdrs = {k.lower(): v for k, v in r.headers.items()}
@@ -1093,9 +1114,10 @@ def resolve_hosts(ips):
             except Exception:
                 return ip, ""
         try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(todo))) as ex:
+            import concurrent.futures as _cf
+            with _cf.ThreadPoolExecutor(max_workers=min(8, len(todo))) as ex:
                 futs = [ex.submit(_one, ip) for ip in todo]
-                for f in concurrent.futures.as_completed(futs, timeout=0.8):
+                for f in _cf.as_completed(futs, timeout=0.8):
                     try:
                         ip, name = f.result(timeout=0.2)
                     except Exception:
@@ -1151,7 +1173,7 @@ def probe_mirror(url, timeout=9):
     """取该地址前 2KB，校验是不是 gzip 开头（内核包是 .gz）"""
     t = time.time()
     try:
-        req = urllib.request.Request(url, headers={
+        req = _ureq().Request(url, headers={
             "Range": "bytes=0-2047", "User-Agent": "webclash/%s" % APP_VERSION})
         r = local_opener().open(req, timeout=timeout)
         b = r.read(2048)
@@ -1174,7 +1196,7 @@ def probe_mirrors(asset_url, ids=None):
         r.update(id=m[0], name=m[1])
         return r
 
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    with _pool(6) as ex:
         return list(ex.map(job, targets))
 
 
@@ -1197,6 +1219,9 @@ def _core_api_version():
 
 
 _CORE_BIN_CACHE = {"ts": 0, "ver": ""}
+
+
+_CORE_LATEST_CACHE = {"ts": 0.0, "data": None}
 
 
 def core_bin_version():
@@ -1226,14 +1251,14 @@ def _http_get(url, timeout=25, conf=None):
     """先直连，失败再走本机代理（国内直连 GitHub 常被重置）"""
     hdrs = {"User-Agent": "webclash/%s" % APP_VERSION, "Accept": "application/vnd.github+json"}
     last = None
-    handlers = [urllib.request.ProxyHandler({})]
+    handlers = [_ureq().ProxyHandler({})]
     if conf:
         pr = "http://127.0.0.1:%d" % int(conf["proxy_port"])
-        handlers.append(urllib.request.ProxyHandler({"http": pr, "https": pr}))
+        handlers.append(_ureq().ProxyHandler({"http": pr, "https": pr}))
     for h in handlers:
         try:
-            op = urllib.request.build_opener(h)
-            req = urllib.request.Request(url, headers=hdrs)
+            op = _ureq().build_opener(h)
+            req = _ureq().Request(url, headers=hdrs)
             return op.open(req, timeout=timeout)
         except Exception as e:
             last = e
@@ -1271,7 +1296,7 @@ def core_platform():
     try:
         m = os.uname().machine or ""
     except Exception:
-        m = platform.machine() or ""
+        m = ""
     key = m.lower()
     label, cands = _ARCH_CANDIDATES.get(key, (key or "unknown", (key,) if key else ()))
     return label, cands
@@ -1292,10 +1317,10 @@ def _latest_tag_by_redirect():
     """GitHub API 被限流（403）时的备用取版本号办法：看 releases/latest 的重定向地址"""
     conf = load_conf()
     pr = "http://127.0.0.1:%d" % int(conf["proxy_port"])
-    for h in (urllib.request.ProxyHandler({}), urllib.request.ProxyHandler({"http": pr, "https": pr})):
+    for h in (_ureq().ProxyHandler({}), _ureq().ProxyHandler({"http": pr, "https": pr})):
         try:
-            op = urllib.request.build_opener(h)
-            req = urllib.request.Request("https://github.com/MetaCubeX/mihomo/releases/latest",
+            op = _ureq().build_opener(h)
+            req = _ureq().Request("https://github.com/MetaCubeX/mihomo/releases/latest",
                                          method="HEAD", headers={"User-Agent": "webclash/%s" % APP_VERSION})
             r = op.open(req, timeout=20)
             final = r.geturl() or ""
@@ -1343,6 +1368,8 @@ def core_install(url, want_version=""):
     conf = load_conf()
     tmp_gz = "/tmp/webclash_core.gz"
     tmp_bin = MIHOMO_BIN + ".new"
+    import gzip
+    import shutil
     with _http_get(url, timeout=180, conf=conf) as r, open(tmp_gz, "wb") as f:
         shutil.copyfileobj(r, f)
     if os.path.getsize(tmp_gz) < 1000000:
@@ -1626,13 +1653,64 @@ def refresh_config(conf, restart=True):
     return provs
 
 
+BASELINE_STAMP = os.path.join(CONF_DIR, ".baseline.stamp")
+
+
+def _baseline_fingerprint(conf):
+    """配置 + 各机场缓存的指纹：机场增删、订阅更新、开关或端口改动都会变"""
+    parts = [str(conf.get("proxy_port")), str(conf.get("api_port")), str(conf.get("web_port")),
+             str(conf.get("mode")), str(conf.get("rule_source")),
+             str(conf.get("auto_update_hours")), str(len(conf.get("airports") or []))]
+    for a in conf.get("airports") or []:
+        p = store_path(a["id"])
+        try:
+            st = os.stat(p)
+            parts.append("%s:%d:%d:%s" % (a["id"], st.st_mtime_ns, st.st_size, a.get("enabled", True)))
+        except OSError:
+            parts.append("%s:-" % a["id"])
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+
+
+def _stamp_read():
+    try:
+        with open(BASELINE_STAMP, "r", encoding="utf-8") as f:
+            fp, _, mt = f.read().strip().partition(" ")
+        return fp, int(mt) if mt else 0
+    except Exception:
+        return "", 0
+
+
+def _stamp_write(fp):
+    try:
+        st = os.stat(MIHOMO_CONFIG)
+        tmp = BASELINE_STAMP + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("%s %d" % (fp, st.st_mtime_ns))
+        os.replace(tmp, BASELINE_STAMP)
+    except Exception:
+        pass
+
+
 def ensure_baseline(conf):
+    """按磁盘上的机场缓存重建 mihomo 配置。
+
+    只在「机场/订阅/端口等指纹变了」或「config.yaml 被改过」时重建：指纹没变就直接返回，
+    启动时省掉整份 YAML 的渲染与落盘（机场多、节点上千时这一项要几十毫秒）。
+    """
     os.makedirs(PROVIDER_DIR, exist_ok=True)
     os.makedirs(STORE_DIR, exist_ok=True)
-    # 每次启动都按磁盘上的机场缓存重建一份配置：旧版遗留的 provider 引用、被手工改坏的
-    # config.yaml 都会在重启后自动修正，不需要用户干预
     try:
+        fp = _baseline_fingerprint(conf)
+        if os.path.exists(MIHOMO_CONFIG):
+            old_fp, old_mt = _stamp_read()
+            try:
+                cur_mt = os.stat(MIHOMO_CONFIG).st_mtime_ns
+            except OSError:
+                cur_mt = 0
+            if old_fp == fp and cur_mt == old_mt:
+                return                      # 缓存未变：跳过整份重建
         write_mihomo_config(conf, rebuild_providers(conf))
+        _stamp_write(fp)
     except Exception:
         if not os.path.exists(MIHOMO_CONFIG):
             write_mihomo_config(conf, [])
@@ -1843,7 +1921,7 @@ class Handler(BaseHTTPRequestHandler):
                 pw = pw.strip()                 # 复制粘贴常带首尾空白，一并容忍
             if hash_pass(pw, conf["pass_salt"]) == conf["pass_sha256"]:
                 _login_fail.pop(self.client_address[0], None)
-                token = secrets.token_hex(24)
+                token = _token_hex(24)
                 _sessions[sess_key(token)] = time.time() + SESSION_TTL
                 save_sessions()
                 return self._send(200, {"ok": True}, extra={
@@ -1888,6 +1966,7 @@ class Handler(BaseHTTPRequestHandler):
         if cache.get("key") != key or cache.get("raw") is None:
             with open(path, "rb") as f:
                 raw = f.read()
+            import gzip
             cache.update(key=key, raw=raw, gz=gzip.compress(raw, 6), etag='W/"%x-%x"' % (len(raw), st.st_mtime_ns))
         etag = cache["etag"]
         if (self.headers.get("If-None-Match") or "") == etag:
@@ -1951,14 +2030,22 @@ class Handler(BaseHTTPRequestHandler):
             out = {"ok": True, "current": cur, "latest": "", "has_update": False,
                    "asset": "", "url": "", "error": "", "arch": _arch,
                    "platform": "linux/" + _arch}
-            try:
-                info = core_latest()
-                out.update(latest=info["version"], asset=info["asset"], url=info["url"],
-                           published=info["published"], arch=info["arch"],
-                           platform=info["platform"])
-                out["has_update"] = parse_ver(info["version"]) > curv
-            except Exception as e:
-                out["error"] = "查询 GitHub 失败：%s" % str(e)[:160]
+            # GitHub 查询要 1～2 秒，60 秒内复用上次结果，重复点击秒回
+            now = time.time()
+            if _CORE_LATEST_CACHE["data"] and now - _CORE_LATEST_CACHE["ts"] < 60:
+                info = _CORE_LATEST_CACHE["data"]
+                out["cached"] = True
+            else:
+                try:
+                    info = core_latest()
+                    _CORE_LATEST_CACHE.update(ts=now, data=info)
+                except Exception as e:
+                    out["error"] = "查询 GitHub 失败：%s" % str(e)[:160]
+                    return self._send(200, out)
+            out.update(latest=info["version"], asset=info["asset"], url=info["url"],
+                       published=info["published"], arch=info["arch"],
+                       platform=info["platform"])
+            out["has_update"] = parse_ver(info["version"]) > curv
             return self._send(200, out)
 
         if path == "/api/core/mirrors":
@@ -2115,7 +2202,7 @@ class Handler(BaseHTTPRequestHandler):
                     return n, -1
 
             res = {}
-            with ThreadPoolExecutor(max_workers=12) as ex:
+            with _pool(12) as ex:
                 for n, d in ex.map(one, names[:200]):
                     res[n] = d
             return self._send(200, {"ok": True, "results": res})
@@ -2410,12 +2497,25 @@ def bootstrap_missing():
         pass
 
 
+def _boot_work(conf, need_baseline):
+    """启动后的后台工作：重建配置 → 开自动更新与补齐线程（不挡端口监听）"""
+    try:
+        if need_baseline:
+            ensure_baseline(conf)
+    except Exception:
+        pass
+    threading.Thread(target=auto_update_loop, daemon=True).start()
+    threading.Thread(target=bootstrap_missing, daemon=True).start()
+
+
 def main():
     load_sessions()
     conf = load_conf()
-    ensure_baseline(conf)
-    threading.Thread(target=auto_update_loop, daemon=True).start()
-    threading.Thread(target=bootstrap_missing, daemon=True).start()
+    # 没有内核配置时先同步补一份（否则 mihomo 起不来），其余情况一律放到后台：
+    # 端口先监听，浏览器能立刻打开面板，配置重建与后台线程随后完成。
+    need_baseline = not os.path.exists(MIHOMO_CONFIG)
+    if need_baseline:
+        ensure_baseline(conf)
     port = int(conf["web_port"])
     class Server(ThreadingHTTPServer):
         request_queue_size = 64
@@ -2433,6 +2533,7 @@ def main():
     srv.daemon_threads = True
     print("%s %s listening on 0.0.0.0:%d (mihomo mixed-port %d)" % (
         APP_NAME, APP_VERSION, port, conf["proxy_port"]), flush=True)
+    threading.Thread(target=_boot_work, args=(conf, not need_baseline), daemon=True).start()
     srv.serve_forever()
 
 

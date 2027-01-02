@@ -32,6 +32,9 @@ m.write_mihomo_config(conf, 0)
 PYEOF
     fi
 
+    # 预编译字节码：启动时直接命中 __pycache__，省掉每次约 10ms 的源码编译
+    python3 -m compileall -q /opt/webclash/app.py /opt/webclash/run.py >/dev/null 2>&1 || true
+
     systemctl daemon-reload || true
     systemctl enable mihomo.service webclash.service >/dev/null 2>&1 || true
     systemctl restart mihomo.service || true

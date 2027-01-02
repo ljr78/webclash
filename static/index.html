@@ -932,7 +932,7 @@ async function apAction(act, id){
     const r = await post('/api/airports/save', {id: a.id, name: name, url: url});
     toast(r.ok ? '已保存并更新' : (r.error || '保存失败'), !r.ok);
   }
-  await loadState(); await loadAirports(); await loadNodes();
+  await loadState(); await Promise.all([loadAirports(), loadNodes()]);
 }
 $('#btnAddAp').onclick = async () => {
   const url = $('#newApUrl').value.trim();
@@ -944,7 +944,7 @@ $('#btnAddAp').onclick = async () => {
     if (r.ok){ toast('已添加，解析到 ' + r.updated.node_count + ' 个节点'); $('#newApUrl').value = ''; $('#newApName').value = ''; }
     else toast(r.error || '添加失败', true);
   } finally { b.disabled = false; b.textContent = '添加并更新'; }
-  await loadState(); await loadAirports(); await loadNodes();
+  await loadState(); await Promise.all([loadAirports(), loadNodes()]);
 };
 
 /* ---------------- 连接 ---------------- */
@@ -1216,7 +1216,11 @@ $('#btnLogout').onclick = async () => {
 };
 
 async function loadAll(){
-  try{ await loadState(); await loadAirports(); await loadNodes(); await loadStats(); }catch(e){}
+  // 首屏只等 state：面板立刻可用，机场/节点/统计并行补齐
+  try{
+    await loadState();
+    await Promise.all([loadAirports(), loadNodes(), loadStats()]);
+  }catch(e){}
 }
 window.addEventListener('resize', () => { if (view === 'home') drawChart(); });
 if (location.hash) go(location.hash.slice(1));
