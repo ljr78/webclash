@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebClash · 机场代理管理器</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="shortcut icon" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/favicon.svg">
+<style>
+  :root{
+    --bg:#0b0f14; --side:#0d131a; --panel:#141b24; --panel2:#1a2430; --line:#222e3c;
+    --txt:#e6edf3; --dim:#8899a9; --accent:#3b82f6; --cyan:#22d3ee;
+    --ok:#2ea043; --warn:#d29922; --bad:#f85149;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font:14px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .app{display:flex;min-height:100vh;width:100%}
+
+  /* ---------------- sidebar ---------------- */
+  .side{width:238px;flex:0 0 238px;background:var(--side);border-right:1px solid var(--line);
+        display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:10px;padding:18px 18px 14px}
+  .logo{width:34px;height:34px;flex:0 0 34px;border-radius:10px;display:block;
+        box-shadow:0 4px 12px rgba(37,99,235,.34), 0 1px 0 rgba(255,255,255,.1) inset;
+        transition:transform .18s ease, box-shadow .18s ease}
+  .brand:hover .logo{transform:translateY(-1px) rotate(-3deg);
+        box-shadow:0 8px 18px rgba(34,211,238,.36), 0 1px 0 rgba(255,255,255,.14) inset}
+  .logo svg{width:100%;height:100%;display:block}
+  .brand b{font-size:15px;letter-spacing:.3px;display:flex;align-items:baseline;gap:6px}
+  .brand b em.ver{font-style:normal;font-size:10px;font-weight:600;letter-spacing:0;
+    padding:1px 6px;border-radius:20px;color:#9fd0ff;background:rgba(64,158,255,.16);
+    border:1px solid rgba(64,158,255,.28);transform:translateY(-1px)}
+  .brand span{display:block;font-size:11px;color:var(--dim);font-weight:400}
+  nav{padding:4px 10px;display:flex;flex-direction:column;gap:2px;overflow-y:auto}
+  nav button{display:flex;align-items:center;gap:10px;width:100%;background:transparent;border:0;
+             color:var(--dim);padding:9px 12px;border-radius:9px;font-size:13.5px;cursor:pointer;
+             text-align:left;font-weight:500;transition:.14s;font-family:inherit}
+  nav button:hover{background:var(--panel2);color:var(--txt)}
+  nav button.act{background:rgba(59,130,246,.14);color:#dbeafe}
+  nav button .ic{width:16px;text-align:center;opacity:.9;font-size:13px}
+  nav button em{margin-left:auto;font-style:normal;font-size:11px;color:var(--dim);
+                background:#080c11;border:1px solid var(--line);padding:0 6px;border-radius:999px}
+
+  .side-foot{margin-top:auto;padding:12px 14px 14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--dim)}
+  .side-foot .st{display:flex;align-items:center;gap:7px;margin-bottom:10px;color:var(--txt);font-size:12.5px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none}
+  .dot.on{background:var(--ok);box-shadow:0 0 0 3px rgba(46,160,67,.16)}
+  .dot.off{background:var(--bad)}
+  .statline{display:flex;align-items:center;gap:6px;padding:3px 0;font-variant-numeric:tabular-nums}
+  .statline .k{width:34px;color:var(--dim)}
+  .statline .v{margin-left:auto;color:var(--txt);font-weight:600;font-size:11.5px}
+  .statline .ar{font-size:10px;width:10px;text-align:center}
+  .up{color:var(--cyan)} .down{color:var(--accent)}
+  .footsep{height:1px;background:var(--line);margin:9px 0}
+  #portLine{font-size:11px;color:var(--dim);margin-bottom:9px;font-variant-numeric:tabular-nums}
+
+  /* ---------------- main ---------------- */
+  /* 内容区随浏览器宽度自适应：不设最大宽度，窄屏收窄内边距 */
+  main{flex:1 1 auto;min-width:0;width:100%;padding:24px 28px 60px}
+  .view{display:none}
+  .view.act{display:block;animation:fade .18s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .vhead{display:flex;align-items:flex-end;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+  .vhead h1{font-size:19px;margin:0;font-weight:650}
+  .vhead p{margin:2px 0 0;color:var(--dim);font-size:12.5px}
+  .vhead .spacer{flex:1}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+  .card h2{font-size:12.5px;margin:0 0 14px;color:var(--dim);font-weight:600;letter-spacing:.5px}
+  .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:10px}
+  .kpi div{background:var(--panel2);border-radius:10px;padding:12px 14px;min-width:0}
+  .kpi label{display:block;color:var(--dim);font-size:11px;margin-bottom:3px}
+  .kpi strong{font-size:15px;font-weight:600;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .kpi small{display:block;color:var(--dim);font-size:11px;margin-top:1px}
+  .apinfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+  .apinfo .it{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .apinfo .hd{display:flex;align-items:center;gap:9px;margin-bottom:11px}
+  .apinfo .hd .ic{width:30px;height:30px;flex:0 0 30px;border-radius:9px;display:grid;place-items:center;
+    background:linear-gradient(135deg,rgba(59,130,246,.22),rgba(34,211,238,.16));color:#8fc3ff}
+  .apinfo .hd b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .apinfo .hd .bd{margin-left:auto;font-size:11px;color:var(--dim);flex:0 0 auto}
+  .apinfo .ln{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:4px 0;min-width:0}
+  .apinfo .ln .k{color:var(--dim);flex:0 0 78px}
+  .apinfo .ln .v{color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .apinfo .bar{height:6px;border-radius:6px;background:rgba(255,255,255,.08);margin:9px 0 5px;overflow:hidden}
+  .apinfo .bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#3b82f6,#22d3ee)}
+  .apinfo .pct{font-size:11px;color:var(--dim);display:flex;justify-content:space-between;gap:10px}
+  .apinfo .empty{color:var(--dim);font-size:12.5px}
+  .meta{display:flex;gap:18px;flex-wrap:wrap;color:var(--dim);font-size:12px;margin-top:14px}
+  .meta b{color:var(--txt);font-weight:500}
+
+  canvas#chart{width:100%;height:150px;display:block}
+  .legend{display:flex;gap:16px;font-size:11.5px;color:var(--dim);margin-bottom:8px}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+
+  input[type=text],input[type=password],input[type=number],select{
+    background:#0a0e13;border:1px solid var(--line);color:var(--txt);border-radius:9px;
+    padding:9px 12px;font-size:13px;outline:none;width:100%;font-family:inherit}
+  input:focus,select:focus{border-color:var(--accent)}
+  select#coreMirror option{background:#0a0e13}
+  label.fl{display:block;color:var(--dim);font-size:12px;margin-bottom:5px}
+  .field{margin-bottom:12px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:9px;padding:9px 15px;
+         font-size:13px;font-weight:600;cursor:pointer;transition:.15s;font-family:inherit}
+  button:hover{filter:brightness(1.1)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  button.ghost{background:var(--panel2);color:var(--txt);border:1px solid var(--line)}
+  button.mini{padding:5px 11px;font-size:12px;font-weight:500}
+  button.danger{background:transparent;border:1px solid rgba(248,81,73,.45);color:#ff9c96}
+  button.danger:hover{background:rgba(248,81,73,.12)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .spacer{flex:1}
+  .switch{display:inline-flex;background:#0a0e13;border:1px solid var(--line);border-radius:9px;padding:3px}
+  .switch button{background:transparent;color:var(--dim);padding:5px 13px;font-size:12px;font-weight:500}
+  .switch button.act{background:var(--panel2);color:var(--txt);font-weight:600}
+
+  .tools{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+  .tools input{flex:1;min-width:180px}
+  .tools select{width:auto;min-width:130px}
+  .nodes{max-height:calc(100vh - 300px);overflow:auto}
+  .node{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;cursor:pointer}
+  .node:hover{background:var(--panel2)}
+  .node.sel{background:rgba(59,130,246,.12);box-shadow:inset 0 0 0 1px rgba(59,130,246,.5)}
+  .node .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .node .apn{font-size:11px;color:var(--dim);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .node .ty{font-size:10.5px;color:var(--dim);border:1px solid var(--line);border-radius:6px;padding:1px 6px;text-transform:uppercase}
+  .ping{font-size:12px;min-width:58px;text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+  .ping.g{color:var(--ok)} .ping.y{color:var(--warn)} .ping.r{color:var(--bad)}
+  .empty{color:var(--dim);text-align:center;padding:30px 10px;font-size:13px}
+  .hint{color:var(--dim);font-size:12px;margin-top:10px}
+
+  .tblwrap{max-height:calc(100vh - 290px);overflow:auto;border-radius:10px}
+  table.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.tbl th{text-align:left;color:var(--dim);font-weight:500;padding:8px 10px;
+               border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1;white-space:nowrap}
+  table.tbl td{padding:7px 10px;border-bottom:1px solid rgba(34,46,60,.55);
+               white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px}
+  table.tbl tr:hover td{background:var(--panel2)}
+  table.tbl th.num{text-align:right;font-variant-numeric:tabular-nums}
+  table.tbl td.num{text-align:right;font-variant-numeric:tabular-nums}
+  table.tbl td.num,table.tbl th.num{white-space:nowrap}
+  .mono{font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+
+  .apc{display:flex;gap:10px;align-items:center;padding:12px 14px;border:1px solid var(--line);
+      border-radius:11px;margin-bottom:10px;background:var(--panel2);flex-wrap:wrap}
+  .apc .info{flex:1;min-width:220px}
+  .apc .t{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px}
+  .apc .u{color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:560px}
+  .apc .s{font-size:11.5px;color:var(--dim);margin-top:2px}
+  .tag{font-size:10.5px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+  .tag.ok{color:#7ee2a8;border-color:rgba(46,160,67,.45)}
+  .tag.err{color:#ff9c96;border-color:rgba(248,81,73,.45)}
+  .tag.off{color:var(--dim)}
+
+  pre.log{background:#080c11;border:1px solid var(--line);border-radius:10px;padding:14px;
+          height:calc(100vh - 250px);overflow:auto;font-size:12px;color:#a5b3c4;
+          white-space:pre-wrap;word-break:break-all;margin:0}
+
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(16px);
+         background:#1b2532;border:1px solid var(--line);padding:10px 18px;border-radius:10px;
+         font-size:13px;opacity:0;transition:.22s;pointer-events:none;z-index:80;max-width:90vw}
+  .toast.show{opacity:1;transform:translateX(-50%)}
+  .toast.err{border-color:rgba(248,81,73,.55)}
+  .mask{position:fixed;inset:0;background:rgba(4,7,12,.84);z-index:70;display:none;
+        place-items:center;padding:20px;backdrop-filter:blur(3px)}
+  .mask.show{display:grid}
+  .login{width:330px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px}
+  .login h3{margin:0 0 4px;font-size:16px}
+  .login p{margin:0 0 16px;color:var(--dim);font-size:12px}
+  .login input{margin-bottom:10px}
+  .login button{width:100%;margin-top:4px}
+
+  @media (max-width:1280px){
+    main{padding:20px 20px 52px}
+    .card{padding:16px}
+    table.tbl td{max-width:240px}
+  }
+  @media (max-width:1100px){
+    .side{width:212px;flex:0 0 212px}
+    main{padding:18px 16px 48px}
+  }
+  @media (max-width:880px){
+    .app{flex-direction:column}
+    .side{width:100%;flex:none;height:auto;position:static}
+    nav{flex-direction:row;overflow-x:auto;padding:8px}
+    nav button{width:auto;white-space:nowrap}
+    nav button em{display:none}
+    .side-foot{display:none}
+    main{padding:16px 14px 50px;max-width:none}
+    .kpi{grid-template-columns:1fr 1fr}
+  }
+.sitegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.sitecard{border:1px solid var(--line);border-radius:10px;padding:12px 13px;display:flex;flex-direction:column;gap:8px;background:var(--card)}
+.sitecard .sctop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sitecard .scacts{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.scico{width:30px;height:30px;flex:0 0 30px;border-radius:50%;padding:0;border:1px solid rgba(96,165,250,.42);
+  background:radial-gradient(circle at 32% 28%, rgba(147,197,253,.42), rgba(37,99,235,.16) 62%);
+  color:#bcd7ff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;
+  box-shadow:0 2px 6px rgba(8,15,30,.35), inset 0 1px 0 rgba(255,255,255,.12);
+  transition:transform .16s ease, box-shadow .16s ease, background .16s ease, color .16s ease, border-color .16s ease}
+.scico svg{width:15px;height:15px;display:block;stroke:currentColor;fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+.scico:hover{transform:translateY(-2px) scale(1.06);color:#e8f2ff;border-color:rgba(147,197,253,.85);
+  background:radial-gradient(circle at 32% 28%, rgba(191,219,254,.55), rgba(37,99,235,.34) 66%);
+  box-shadow:0 6px 16px rgba(37,99,235,.45), inset 0 1px 0 rgba(255,255,255,.22)}
+.scico:active{transform:translateY(0) scale(.97)}
+.scico[disabled]{opacity:.55;cursor:default;transform:none;box-shadow:0 2px 6px rgba(8,15,30,.3)}
+.scico.scopen{color:#9ff0c8;border-color:rgba(52,211,153,.42);
+  background:radial-gradient(circle at 32% 28%, rgba(110,231,183,.38), rgba(5,150,105,.18) 62%)}
+.scico.scopen:hover{color:#eafff5;border-color:rgba(110,231,183,.85);
+  background:radial-gradient(circle at 32% 28%, rgba(167,243,208,.5), rgba(5,150,105,.36) 66%);
+  box-shadow:0 6px 16px rgba(16,185,129,.42), inset 0 1px 0 rgba(255,255,255,.22)}
+.scico.busy svg{animation:scspin .85s linear infinite}
+@keyframes scspin{to{transform:rotate(360deg)}}
+.sitecard .scname{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sitecard .scstat{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:#c2cad8;background:rgba(148,163,184,.16);border:1px solid rgba(148,163,184,.22);border-radius:999px;padding:3px 11px;width:max-content;max-width:100%}
+.sitecard .scstat.ok{background:rgba(16,185,129,.14);border-color:rgba(52,211,153,.38);color:#8ef0c2}
+.sitecard .scstat.bad{background:rgba(239,68,68,.14);border-color:rgba(248,113,113,.38);color:#ffb1ad}
+.sitecard .scstat .d{width:7px;height:7px;border-radius:50%;background:#94a3b8;box-shadow:0 0 0 3px rgba(148,163,184,.16)}
+.sitecard .scstat.ok .d{background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.18)}
+.sitecard .scstat.bad .d{background:#f87171;box-shadow:0 0 0 3px rgba(248,113,113,.18)}
+.sitecard .scmeta{font-size:11.5px;color:var(--muted);border-top:1px dashed var(--line);padding-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini2{color:var(--dim);font-size:11px}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="wcTile" x1="2" y1="1" x2="22" y2="23" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5b8cff"/><stop offset=".55" stop-color="#3b82f6"/><stop offset="1" stop-color="#0fb6d6"/></linearGradient><radialGradient id="wcGlow" cx="0" cy="0" r="1" gradientTransform="translate(7.6 5.4) scale(17)"><stop offset="0" stop-color="#ffffff" stop-opacity=".34"/><stop offset=".66" stop-color="#ffffff" stop-opacity="0"/></radialGradient></defs><clipPath id="wcClip"><rect width="24" height="24" rx="6.6"/></clipPath><rect width="24" height="24" rx="6.6" fill="url(#wcTile)"/><g clip-path="url(#wcClip)"><rect width="24" height="24" rx="6.6" fill="url(#wcGlow)"/><rect x=".45" y=".45" width="23.1" height="23.1" rx="6.25" fill="none" stroke="#ffffff" stroke-opacity=".2" stroke-width=".9"/><path d="M4.1 10.4A8.7 8.7 0 0 1 12.6 3.5" fill="none" stroke="#ffffff" stroke-opacity=".38" stroke-width="1.15" stroke-linecap="round"/><path d="M19.9 13.6A8.7 8.7 0 0 1 11.4 20.5" fill="none" stroke="#ffffff" stroke-opacity=".38" stroke-width="1.15" stroke-linecap="round"/><path d="M13.6 2.9 5.2 13.2h5.1l-.9 8.1 8.6-11.2h-5.2z" fill="#ffffff"/><path d="M13.6 2.9 5.2 13.2h5.1l-.9 8.1 8.6-11.2h-5.2z" fill="none" stroke="#0b63d6" stroke-opacity=".32" stroke-width=".55" stroke-linejoin="round"/></g></svg></div>
+      <div><b>WebClash<em class="ver" id="brandVer">v—</em></b><span>机场代理管理器</span></div>
+    </div>
+    <nav>
+      <button data-view="home" class="act"><span class="ic">◉</span>首页</button>
+      <button data-view="proxies"><span class="ic">≡</span>代理<em id="navNodes">0</em></button>
+      <button data-view="subs"><span class="ic">✈</span>订阅<em id="navAirports">0</em></button>
+      <button data-view="conns"><span class="ic">⇄</span>连接<em id="navConns">0</em></button>
+      <button data-view="rules"><span class="ic">☰</span>规则</button>
+      <button data-view="log"><span class="ic">▤</span>日志</button>
+      <button data-view="test"><span class="ic">⏱</span>测试</button>
+      <button data-view="settings"><span class="ic">⚙</span>设置</button>
+    </nav>
+    <div class="side-foot">
+      <div class="st"><span class="dot" id="dot"></span><span id="statusText">检测中</span></div>
+      <div class="statline"><span class="ar up">↑</span><span class="k">上传</span><span class="v" id="sfUp">—</span></div>
+      <div class="statline"><span class="ar down">↓</span><span class="k">下载</span><span class="v" id="sfDown">—</span></div>
+      <div class="statline"><span class="ar" style="color:var(--dim)">▣</span><span class="k">内存</span><span class="v" id="sfMem">—</span></div>
+      <div class="footsep"></div>
+      <div id="portLine">代理 — · Web —</div>
+      <button class="ghost mini" id="btnLogout">退出登录</button>
+    </div>
+  </aside>
+
+  <main>
+    <!-- ============ 首页 ============ -->
+    <section class="view act" id="view-home">
+      <div class="vhead">
+        <div><h1>首页</h1><p>内核状态、实时流量与接入方式</p></div>
+        <div class="spacer"></div>
+        <div class="switch" id="modeSwitch">
+          <button data-mode="rule">规则模式</button>
+          <button data-mode="global">全局模式</button>
+          <button data-mode="direct">直连模式</button>
+        </div>
+        <button class="ghost mini" id="btnRestart">重启内核</button>
+      </div>
+
+      <div class="card">
+        <h2>机场信息</h2>
+        <div class="apinfo" id="homeAir"><div class="empty">加载中…</div></div>
+      </div>
+
+      <div class="card">
+        <div class="kpi">
+          <div><label>当前节点</label><strong id="kCurrent">—</strong><small id="kCurrentAp">&nbsp;</small></div>
+          <div><label>上行速率</label><strong class="up" id="kUp">—</strong><small>实时速率</small></div>
+          <div><label>下行速率</label><strong class="down" id="kDown">—</strong><small>实时速率</small></div>
+          <div><label>上传总量</label><strong class="up" id="kUpTotalB">—</strong><small>本次内核运行累计</small></div>
+          <div><label>下载总量</label><strong class="down" id="kDownTotalB">—</strong><small>本次内核运行累计</small></div>
+          <div><label>活跃连接</label><strong id="kConn">—</strong><small>条</small></div>
+          <div><label>内核占用</label><strong id="kMem">—</strong><small id="kMemSub">面板 —</small></div>
+        </div>
+        <div class="meta">
+          <span>代理端口 <b id="kProxyPort">—</b></span>
+          <span>Web 端口 <b id="kWebPort">—</b></span>
+          <span>机场 <b id="kAirports">—</b></span>
+          <span>节点 <b id="kNodes">—</b></span>
+          <span>内核 <b id="kCore">—</b></span>
+          <span>运行 <b id="kUptime">—</b></span>
+          <span>面板 <b id="kVer">—</b></span>
+        </div>
+      </div>
+
+
+      <div class="card">
+        <h2>实时流量（最近 3 分钟）</h2>
+        <div class="legend">
+          <span><i class="down" style="background:var(--accent)"></i>下行</span>
+          <span><i class="up" style="background:var(--cyan)"></i>上行</span>
+          <span id="chartMax" style="margin-left:auto"></span>
+        </div>
+        <canvas id="chart" height="150"></canvas>
+      </div>
+
+      <div class="card">
+        <h2>接入方式</h2>
+        <div class="hint" style="margin:0">
+          HTTP / SOCKS5 混合代理：<b id="acProxy">http://127.0.0.1:7890</b><br>
+          局域网设备把系统代理指向 <b id="acLan">本机IP:7890</b>；终端里 <code>export https_proxy=http://IP:7890</code>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 代理 ============ -->
+    <section class="view" id="view-proxies">
+      <div class="vhead">
+        <div><h1>代理</h1><p>点击任意节点即切换，当前生效节点高亮</p></div>
+        <div class="spacer"></div>
+        <button class="ghost mini" id="btnTestAll">全部测速</button>
+      </div>
+      <div class="tools">
+        <input type="text" id="search" placeholder="搜索节点名称 / 类型">
+        <select id="apFilter"><option value="">全部机场</option></select>
+      </div>
+      <div class="card" style="padding:10px 8px">
+        <div class="nodes" id="nodes"><div class="empty">暂无节点，请先在「订阅」里添加机场</div></div>
+      </div>
+    </section>
+
+    <!-- ============ 订阅 ============ -->
+    <section class="view" id="view-subs">
+      <div class="vhead">
+        <div><h1>订阅</h1><p>可添加多个机场订阅，节点自动合并到同一个代理端口</p></div>
+      </div>
+
+      <div class="card">
+        <h2>新增订阅</h2>
+        <div class="row" style="align-items:flex-end">
+          <div class="field" style="flex:0 0 160px;margin:0">
+            <label class="fl">名称（可留空）</label>
+            <input type="text" id="newApName" placeholder="例如：主机场">
+          </div>
+          <div class="field" style="flex:1;margin:0;min-width:200px">
+            <label class="fl">订阅地址</label>
+            <input type="text" id="newApUrl" placeholder="https://.../subscribe?token=...">
+          </div>
+          <button id="btnAddAp">添加并更新</button>
+        </div>
+        <div class="hint">支持 Clash 订阅与 v2ray 分享链接（ss / vmess / vless / trojan / hysteria2 / tuic）。</div>
+      </div>
+
+      <div class="card">
+        <h2>机场列表</h2>
+        <div id="apList"><div class="empty">还没有机场</div></div>
+      </div>
+    </section>
+
+    <!-- ============ 连接 ============ -->
+    <section class="view" id="view-conns">
+      <div class="vhead">
+        <div><h1>连接</h1><p>内核当前的活动连接，每 2 秒刷新</p></div>
+        <div class="spacer"></div>
+        <button class="ghost mini" id="btnConnRefresh">刷新</button>
+        <button class="danger mini" id="btnConnCloseAll">全部关闭</button>
+      </div>
+      <div class="card">
+        <div class="meta" style="margin:0 0 12px">
+          <span>活动连接 <b id="cCount">0</b></span>
+          <span>累计上行 <b id="cUp">—</b></span>
+          <span>累计下行 <b id="cDown">—</b></span>
+        </div>
+        <div class="tblwrap">
+          <table class="tbl">
+            <thead><tr><th>来源主机</th><th>主机 / 目标</th><th>网络</th><th>规则</th><th>链路</th>
+              <th class="num">上行</th><th class="num">下行</th><th class="num">开始</th><th></th></tr></thead>
+            <tbody id="connRows"><tr><td colspan="9"><div class="empty">暂无活动连接</div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 规则 ============ -->
+    <section class="view" id="view-rules">
+      <div class="vhead">
+        <div><h1>规则</h1><p>当前生效的分流规则（由模式与订阅共同生成）</p></div>
+        <div class="spacer"></div>
+        <div class="switch" id="modeSwitch2">
+          <button data-mode="rule">规则模式</button>
+          <button data-mode="global">全局模式</button>
+          <button data-mode="direct">直连模式</button>
+        </div>
+        <button class="ghost mini" id="btnRulesRefresh">刷新</button>
+      </div>
+      <div class="tools">
+        <input type="text" id="ruleSearch" placeholder="搜索规则类型 / 内容 / 出口">
+        <span class="hint" style="margin:0" id="ruleCount">—</span>
+      </div>
+      <div class="card" style="padding:10px">
+        <div class="tblwrap">
+          <table class="tbl">
+            <thead><tr><th style="width:56px">#</th><th>类型</th><th>内容</th><th>出口</th></tr></thead>
+            <tbody id="ruleRows"><tr><td colspan="4"><div class="empty">正在加载…</div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 日志 ============ -->
+    <section class="view" id="view-log">
+      <div class="vhead">
+        <div><h1>日志</h1><p>内核与面板最近输出</p></div>
+        <div class="spacer"></div>
+        <select id="logLines" style="width:auto">
+          <option value="150">150 行</option>
+          <option value="400" selected>400 行</option>
+          <option value="1000">1000 行</option>
+        </select>
+        <button class="ghost mini" id="btnLogRefresh">刷新</button>
+      </div>
+      <pre class="log" id="logBox">切换到本页自动加载…</pre>
+    </section>
+
+    <!-- ============ 测试 ============ -->
+    <section class="view" id="view-test">
+      <div class="vhead">
+        <div><h1>测试</h1><p>出口 IP 与网站连通性（节点测速在「代理」页）</p></div>
+        <div class="spacer"></div>
+        <button class="ghost mini" id="btnIpTest">检测出口 IP</button>
+        <button id="btnSiteAll">全部检测</button>
+      </div>
+
+      <div class="card">
+        <h2>出口 IP</h2>
+        <div class="kpi" style="grid-template-columns:1fr 1fr">
+          <div><label>经代理出口</label><strong id="ipProxy">—</strong><small id="ipProxyLoc">点击右上角「检测出口 IP」</small></div>
+          <div><label>本机直连出口</label><strong id="ipDirect">—</strong><small id="ipDirectLoc">&nbsp;</small></div>
+        </div>
+        <div class="hint">两者不一致说明代理链路已经生效。</div>
+      </div>
+
+      <div class="card">
+        <h2>网站连通性（经代理 7890 访问）</h2>
+        <div class="sitegrid" id="siteGrid"><div class="empty">正在加载…</div></div>
+        <div class="hint">并发访问各站点首页，显示 HTTP 状态与往返耗时；只能说明「能连上」，不等于账号已解锁对应地区内容。</div>
+      </div>
+    </section>
+
+    <!-- ============ 设置 ============ -->
+    <section class="view" id="view-settings">
+      <div class="vhead"><div><h1>设置</h1><p>端口、订阅自动更新与管理员密码</p></div></div>
+      <div class="card">
+        <h2>监听端口</h2>
+        <div class="row" style="align-items:flex-end">
+          <div class="field" style="flex:1;margin:0">
+            <label class="fl">代理端口（HTTP + SOCKS5 混合）</label>
+            <input type="number" id="setProxyPort" min="1" max="65535">
+          </div>
+          <div class="field" style="flex:1;margin:0">
+            <label class="fl">Web 管理端口</label>
+            <input type="number" id="setWebPort" min="1" max="65535">
+          </div>
+        </div>
+        <div class="hint">改 Web 端口后需 <code>systemctl restart webclash</code> 才生效。</div>
+        <button id="btnSavePorts" style="margin-top:14px">保存端口</button>
+      </div>
+
+      <div class="card">
+        <h2>分流规则来源</h2>
+        <div class="switch" id="ruleSourceSwitch">
+          <button data-src="builtin">内置规则</button>
+          <button data-src="airport">跟随机场</button>
+        </div>
+        <div class="hint" id="ruleSourceHint">局域网与国内直连，其余走代理。</div>
+        <button id="btnSaveRuleSrc" style="margin-top:14px">保存规则来源</button>
+      </div>
+
+      <div class="card">
+        <h2>订阅自动更新</h2>
+        <label class="fl">间隔（小时，0 = 关闭）</label>
+        <input type="number" id="setAuto" min="0" max="168" style="max-width:180px">
+        <button id="btnSaveAuto" style="margin-top:14px;display:block">保存自动更新</button>
+      </div>
+
+      <div class="card">
+        <h2>管理员密码</h2>
+        <div class="row" style="align-items:flex-end">
+          <div class="field" style="flex:1;margin:0"><label class="fl">新密码（≥6 位）</label><input type="password" id="pwNew" placeholder="输入新密码"></div>
+          <div class="field" style="flex:1;margin:0"><label class="fl">确认新密码</label><input type="password" id="pwNew2" placeholder="再输一遍"></div>
+          <button id="btnPw">修改密码</button>
+        </div>
+        <p class="hint" style="margin:10px 0 0">已登录状态即可直接改，无需输入当前密码；改完当前会话仍然有效。</p>
+      </div>
+
+      <div class="card">
+        <h2>内核版本</h2>
+        <div class="row" style="align-items:center;gap:12px">
+          <div style="min-width:0">
+            当前 mihomo <b id="coreNow">—</b>
+            <span id="coreLatest" style="color:var(--dim);font-size:12px;margin-left:8px"></span>
+          </div>
+          <div class="spacer" style="flex:1"></div>
+          <button class="ghost mini" id="btnCoreCheck">检测最新版</button>
+          <button class="mini" id="btnCoreUpdate" style="display:none">下载并更新内核</button>
+        </div>
+        <div class="row" style="align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap">
+          <span style="color:var(--dim);font-size:12.5px;white-space:nowrap">下载通道</span>
+          <select id="coreMirror" style="width:auto;min-width:210px;padding:6px 10px;font-size:12.5px">
+            <option value="none">不使用加速（直连 GitHub）</option>
+            <option value="auto">自动选择最快可用通道</option>
+          </select>
+          <button class="ghost mini" id="btnMirrorTest">测试各通道速度</button>
+          <span class="hint" id="mirrorMsg" style="margin:0"></span>
+        </div>
+        <div class="hint" id="coreHint" style="margin-top:8px">按当前 CPU 架构自动挑选安装包；直连失败时自动改走本机 7890 代理。</div>
+      </div>
+
+      <div class="card">
+        <h2>关于</h2>
+        <div class="hint" style="margin:0">
+          WebClash <b id="abVer">—</b> · 内核 mihomo <b id="abCore">—</b><br>
+          配置文件 <code>/etc/webclash/config.json</code>，内核配置 <code>/etc/mihomo/config.yaml</code>，
+          日志 <code>/var/log/webclash/</code>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="mask" id="loginMask">
+  <div class="login">
+    <h3>登录 WebClash</h3>
+    <p>请输入访问密码</p>
+    <input type="password" id="lgPass" placeholder="密码" autocomplete="current-password">
+    <button id="btnLogin">登录</button>
+    <p style="margin:14px 0 0">缺省密码 888888，登录后请到「设置」修改</p>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+let state = {}, stats = {}, nodes = [], airports = [], rules = [], testing = false;
+let view = 'home', history = [], connTimer = null, statTimer = null;
+let authed = false;          // 是否处于已登录态
+let loginGrace = 0;          // 登录成功后的宽限期：期间到达的 401 都是登录前发出的旧请求，忽略
+let maskOn = false;          // 登录框当前是否已弹出，避免反复抢焦点
+
+function toast(msg, isErr){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.className = 'toast', 2600);
+}
+function backToLogin(){          // 回到登录框：停在密码输入处，并把内容区切回首页
+  authed = false;
+  const again = maskOn;          // 已经弹过了，就不再切视图/抢焦点，免得打字被打断
+  maskOn = true;
+  $('#loginMask').classList.add('show');
+  if (!again){
+    try { go('home'); } catch(e){}
+    window.scrollTo(0, 0);
+    setTimeout(() => { const p = $('#lgPass'); if (p) p.focus(); }, 60);
+  }
+}
+async function req(path, opts){
+  const r = await fetch(path, Object.assign({headers:{'Content-Type':'application/json'}}, opts||{}));
+  if (r.status === 401){
+    // 登录成功前后那一下，浏览器里还可能有登录前发出的轮询请求，它们回来也是 401。
+    // 不区分就会把刚登录好的界面又打回登录框，看起来像“要输两次密码”。
+    if (Date.now() < loginGrace) throw new Error('未登录');
+    if (!maskOn) backToLogin();
+    throw new Error('未登录');
+  }
+  return r.json();
+}
+const post = (p, b) => req(p, {method:'POST', body: JSON.stringify(b||{})});
+const fmtB = n => {
+  if (n === undefined || n === null || n < 0) return '—';
+  const u = ['B','KB','MB','GB','TB']; let i = 0;
+  while (n >= 1024 && i < u.length-1){ n /= 1024; i++; }
+  return n.toFixed(i ? 1 : 0) + u[i];
+};
+const fmtBx = n => fmtB(n).replace(/\.0([KMGT]?B)$/, '$1');
+const fmtSpeed = n => (n === undefined || n === null) ? '—' : fmtB(n) + '/s';
+const fmtDur = s => {
+  if (!s) return '—';
+  if (s < 60) return s + ' 秒';
+  const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60);
+  if (d) return d + '天' + h + '小时';
+  if (h) return h + '小时' + m + '分';
+  return m + '分';
+};
+const fmtTime = t => {
+  if (!t) return '—';
+  const d = new Date(t);
+  return isNaN(d) ? String(t).slice(11,19) : d.toLocaleTimeString('zh-CN', {hour12:false});
+};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pcls = d => d < 0 ? 'r' : (d < 200 ? 'g' : (d < 600 ? 'y' : 'r'));
+const ptxt = d => (d === undefined || d === null || d === 0) ? '—' : (d < 0 ? '超时' : d + ' ms');
+const tstr = t => t ? new Date(t*1000).toLocaleString('zh-CN', {hour12:false}) : '未更新';
+
+function go(v){
+  view = v;
+  $$('nav button').forEach(b => b.classList.toggle('act', b.dataset.view === v));
+  $$('.view').forEach(s => s.classList.toggle('act', s.id === 'view-' + v));
+  if (v === 'test') loadSites();
+  if (v === 'log') loadLog();
+  if (v === 'subs') loadAirports();
+  if (v === 'home') loadHomeAir();
+  if (v === 'settings'){ loadMirrors(); if (state.core_arch && $('#coreHint') && $('#coreHint').textContent.indexOf('linux/') < 0) $('#coreHint').textContent = '按当前 CPU 架构自动挑选安装包（当前 linux/' + state.core_arch + '）；下载失败时改走本机 7890 代理。'; const cv = state.core_bin || state.core_version || ''; $('#coreNow').textContent = cv ? ('v' + cv.replace(/^v/,'')) : '未安装'; }
+  if (v === 'proxies') loadNodes();
+  if (v === 'conns') loadConns();
+  if (v === 'rules') loadRules();
+  if (v === 'home') drawChart();
+  location.hash = v;
+}
+$$('nav button').forEach(b => b.onclick = () => go(b.dataset.view));
+
+/* ---------------- 状态 / 实时统计 ---------------- */
+async function loadState(){
+  const r = await req('/api/state');
+  if (!r || r.ok === false) return;
+  if (!authed && $('#loginMask').classList.contains('show')){
+    // 带着有效会话刷新页面：直接视为已登录，轮询随即恢复
+    authed = true; maskOn = false;
+    $('#loginMask').classList.remove('show');
+  }
+  authed = true;
+  state = r;
+  $('#dot').className = 'dot ' + (state.running ? 'on' : 'off');
+  $('#statusText').textContent = state.running ? '内核运行中' : '内核已停止';
+  $('#portLine').textContent = '代理 ' + state.proxy_port + ' · Web ' + state.web_port;
+  $('#kCurrent').textContent = state.current || '未选择';
+  const nsel = nodes.find(n => n.name === state.current);
+  $('#kCurrentAp').textContent = nsel && nsel.airport ? nsel.airport
+    : (state.current === 'DIRECT' ? '直连，未使用代理节点' : (state.current ? '手动指定' : '在「代理」页选择节点'));
+  $('#kAirports').textContent = state.airport_count || 0;
+  $('#kNodes').textContent = state.node_count || 0;
+  $('#kProxyPort').textContent = state.proxy_port;
+  $('#kWebPort').textContent = state.web_port;
+  $('#kCore').textContent = state.core_version ? ('mihomo ' + state.core_version) : 'mihomo';
+  $('#kVer').textContent = 'v' + state.version;
+  const bv = $('#brandVer'); if (bv) bv.textContent = 'v' + state.version;
+  $('#abVer').textContent = 'v' + state.version;
+  $('#abCore').textContent = state.core_version || '—';
+  $('#navNodes').textContent = state.node_count || 0;
+  $('#navAirports').textContent = state.airport_count || 0;
+  $('#acProxy').textContent = 'http://127.0.0.1:' + state.proxy_port;
+  $('#acLan').textContent = (location.hostname || '本机IP') + ':' + state.proxy_port;
+  $$('#modeSwitch button, #modeSwitch2 button').forEach(b => b.classList.toggle('act', b.dataset.mode === state.mode));
+  if (pendingRuleSrc === null){
+    $$('#ruleSourceSwitch button').forEach(b => b.classList.toggle('act', b.dataset.src === (state.rule_source || 'builtin')));
+  }
+  if (pendingRuleSrc === null) $('#ruleSourceHint').textContent = (state.rule_source === 'airport')
+    ? ('跟随机场规则，生效 ' + (state.rule_count || 0) + ' 条。')
+    : '局域网与国内直连，其余走代理。';
+  if (document.activeElement !== $('#setProxyPort')) $('#setProxyPort').value = state.proxy_port;
+  if (document.activeElement !== $('#setWebPort')) $('#setWebPort').value = state.web_port;
+  if (state.core_arch && $('#coreHint') && $('#coreHint').textContent.indexOf('linux/') < 0){
+    $('#coreHint').textContent = '按当前 CPU 架构自动挑选安装包（当前 linux/' + state.core_arch + '）；下载失败时改走本机 7890 代理。';
+  }
+  const _cv = state.core_bin || state.core_version || '';
+  const _cel = $('#coreNow');
+  if (_cel && _cv && (!_cel.textContent || _cel.textContent === '—' || _cel.textContent === '未安装')){
+    _cel.textContent = 'v' + _cv.replace(/^v/, '');
+  }
+  if (document.activeElement !== $('#setAuto')) $('#setAuto').value = state.auto_update_hours;
+}
+
+async function loadStats(){
+  if (!authed) return;
+  const r = await req('/api/stats');
+  stats = r;
+  $('#sfUp').textContent = fmtSpeed(r.up_speed);
+  $('#sfDown').textContent = fmtSpeed(r.down_speed);
+  $('#sfMem').textContent = r.core_mem ? (r.core_mem/1024).toFixed(1) + ' MB' : '—';
+  $('#kUp').textContent = fmtSpeed(r.up_speed);
+  $('#kDown').textContent = fmtSpeed(r.down_speed);
+  $('#kUpTotalB').textContent = fmtB(r.upload_total);
+  $('#kDownTotalB').textContent = fmtB(r.download_total);
+  $('#kConn').textContent = r.connections;
+  $('#navConns').textContent = r.connections;
+  $('#kMem').textContent = r.core_mem ? fmtB(r.core_mem * 1024) : '—';
+  $('#kMemSub').textContent = '面板 ' + (r.panel_mem ? fmtB(r.panel_mem * 1024) : '—');
+  $('#kUptime').textContent = fmtDur(r.core_uptime);
+  history.push({u: r.up_speed || 0, d: r.down_speed || 0});
+  if (history.length > 90) history.shift();
+  if (view === 'home') drawChart();
+  if (view === 'conns') loadConns();
+}
+
+function drawChart(){
+  const cv = $('#chart');
+  if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 600, h = 150;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const c = cv.getContext('2d');
+  c.setTransform(dpr,0,0,dpr,0,0);
+  c.clearRect(0,0,w,h);
+  const max = Math.max(1024, ...history.map(p => Math.max(p.u, p.d)));
+  $('#chartMax').textContent = '峰值 ' + fmtSpeed(max);
+  c.strokeStyle = 'rgba(34,46,60,.8)'; c.lineWidth = 1;
+  for (let i = 1; i < 4; i++){
+    const y = h * i / 4;
+    c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke();
+  }
+  const step = history.length > 1 ? w / (history.length - 1) : w;
+  const path = key => {
+    c.beginPath();
+    history.forEach((p, i) => {
+      const x = i * step, y = h - (p[key] / max) * (h - 8) - 2;
+      i ? c.lineTo(x, y) : c.moveTo(x, y);
+    });
+  };
+  [['d','rgba(59,130,246,.20)','#3b82f6'],['u','rgba(34,211,238,.14)','#22d3ee']].forEach(([k, fill, line]) => {
+    if (history.length < 2) return;
+    path(k);
+    c.strokeStyle = line; c.lineWidth = 1.8; c.stroke();
+    c.lineTo((history.length-1)*step, h); c.lineTo(0, h); c.closePath();
+    c.fillStyle = fill; c.fill();
+  });
+}
+
+/* ---------------- 代理节点 ---------------- */
+function renderNodes(){
+  const kw = ($('#search').value || '').toLowerCase().trim();
+  const ap = $('#apFilter').value;
+  const list = nodes.filter(n => (!kw || n.name.toLowerCase().includes(kw) || (n.type||'').toLowerCase().includes(kw))
+                             && (!ap || String(n.airport_id) === ap));
+  const box = $('#nodes');
+  if (!list.length){ box.innerHTML = '<div class="empty">没有匹配的节点</div>'; return; }
+  box.innerHTML = list.map(n => '<div class="node ' + (n.name === state.current ? 'sel' : '') + '" data-name="' + esc(n.name) + '">'
+    + '<span class="nm">' + esc(n.name) + '</span>'
+    + (n.airport ? '<span class="apn">' + esc(n.airport) + '</span>' : '')
+    + '<span class="ty">' + esc(n.type || '') + '</span>'
+    + '<span class="ping ' + pcls(n.delay) + '">' + ptxt(n.delay) + '</span></div>').join('');
+  box.querySelectorAll('.node').forEach(el => el.onclick = () => selectNode(el.dataset.name));
+}
+async function loadNodes(){
+  const r = await req('/api/nodes');
+  if (!r.ok) return toast(r.error || '节点读取失败', true);
+  nodes = r.nodes || [];
+  state.current = r.current || state.current;
+  renderNodes();
+}
+async function selectNode(name){
+  const r = await post('/api/select', {name});
+  if (!r.ok) return toast(r.error || '切换失败', true);
+  state.current = name; renderNodes(); toast('已切换到 ' + name);
+  setTimeout(loadState, 500);
+}
+$('#search').oninput = renderNodes;
+$('#apFilter').onchange = renderNodes;
+
+async function runTest(){
+  if (testing) return;
+  if (!nodes.length) return toast('没有可测速的节点', true);
+  testing = true;
+  $$('#btnTestAll').forEach(b => { b.disabled = true; b.textContent = '测速中…'; });
+  try{
+    const names = nodes.filter(n => n.name !== 'DIRECT').map(n => n.name).slice(0, 200);
+    const r = await post('/api/test', {names});
+    if (r.ok){
+      nodes.forEach(n => { if (n.name in r.results) n.delay = r.results[n.name]; });
+      renderNodes();
+      const ok = Object.values(r.results).filter(d => d > 0).length;
+      toast('测速完成：' + ok + '/' + names.length + ' 个可用', ok === 0);
+    } else toast(r.error || '测速失败', true);
+  } finally {
+    testing = false;
+    $('#btnTestAll').textContent = '全部测速';
+    $$('#btnTestAll').forEach(b => b.disabled = false);
+  }
+}
+$('#btnTestAll').onclick = runTest;
+
+$('#btnIpTest').onclick = async () => {
+  const b = $('#btnIpTest'); b.disabled = true; b.textContent = '检测中…';
+  $('#ipProxy').textContent = '—'; $('#ipDirect').textContent = '—';
+  try{
+    const r = await post('/api/iptest', {});
+    const p = (r.result || {}).proxy || {}, d = (r.result || {}).direct || {};
+    $('#ipProxy').textContent = p.ip || '检测失败';
+    $('#ipProxyLoc').textContent = p.ip ? (p.country || '') : (p.error || '');
+    $('#ipDirect').textContent = d.ip || '检测失败';
+    $('#ipDirectLoc').textContent = d.ip ? (d.country || '') : (d.error || '');
+    toast(p.ip && d.ip && p.ip !== d.ip ? '代理已生效：出口 IP 与直连不同' : '检测完成');
+  } finally { b.disabled = false; b.textContent = '检测出口 IP'; }
+};
+
+
+/* ---------------- 网站连通性 ---------------- */
+let sites = [], siteBusy = false;
+const ICO_REFRESH = '<svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.8 3.6V9h-5.4"/></svg>';
+const ICO_OPEN = '<svg viewBox="0 0 24 24"><path d="M13.5 4.5H19.5v6"/><path d="M19.5 4.5 10.5 13.5"/><path d="M18 14.2V18a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 18V7.8A1.8 1.8 0 0 1 5.8 6h3.9"/></svg>';
+async function loadSites(){
+  const r = await req('/api/sites');
+  if (r && r.ok) { sites = r.sites || []; renderSites(); }
+}
+function siteStat(x){
+  if (x.ok === undefined || x.ok === null) return {cls:'', txt:'待检测'};
+  if (x.ok) return {cls:'ok', txt:'正常 ' + x.ms + ' ms'};
+  return {cls:'bad', txt: x.status ? ('HTTP ' + x.status) : (x.error || '连接失败')};
+}
+function renderSites(){
+  const box = $('#siteGrid');
+  if (!sites.length){ box.innerHTML = '<div class="empty">没有可检测的站点</div>'; return; }
+  box.innerHTML = sites.map(x => {
+    const st = siteStat(x);
+    return '<div class="sitecard"><div class="sctop"><span class="scname" title="' + esc(x.name) + '">' + esc(x.name) + '</span>'
+      + '<span class="scacts">'
+      + '<button class="scico" data-site="' + esc(x.key) + '" title="检测连通性（经代理）" aria-label="检测 ' + esc(x.name) + '">' + ICO_REFRESH + '</button>'
+      + '<a class="scico scopen" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer" title="在新标签打开 ' + esc(x.name) + '" aria-label="打开 ' + esc(x.name) + '">' + ICO_OPEN + '</a>'
+      + '</span></div>'
+      + '<span class="scstat ' + st.cls + '"><span class="d"></span>' + esc(st.txt) + '</span>'
+      + '<div class="scmeta">' + (x.at ? ('上次 ' + fmtTime(new Date(x.at * 1000)) + ' · ' + x.ms + ' ms') : '尚未检测') + '</div></div>';
+  }).join('');
+  $$('#siteGrid button[data-site]').forEach(b => b.onclick = () => runSites([b.dataset.site], b));
+}
+async function runSites(keys, btn){
+  if (siteBusy && keys.length) return;
+  siteBusy = true;
+  const all = $('#btnSiteAll');
+  if (keys.length) { btn.disabled = true; btn.classList.add('busy'); }
+  else { all.disabled = true; all.textContent = '检测中…'; }
+  try{
+    const r = await post('/api/sitetest', {keys});
+    if (!r.ok) return toast(r.error || '检测失败', true);
+    (r.results || []).forEach(one => {
+      const i = sites.findIndex(x => x.key === one.key);
+      if (i >= 0) sites[i] = Object.assign({}, sites[i], one);
+      else sites.push(one);
+    });
+    renderSites();
+    if (!keys.length){
+      const ok = (r.results || []).filter(x => x.ok).length;
+      toast('检测完成：' + ok + '/' + (r.results || []).length + ' 个站点可访问', ok === 0);
+    }
+  } finally {
+    siteBusy = false;
+    all.disabled = false; all.textContent = '全部检测';
+  }
+}
+$('#btnSiteAll').onclick = () => runSites([]);
+
+/* ---------------- 订阅 ---------------- */
+async function loadHomeAir(){
+  const box = $('#homeAir');
+  if (!box) return;
+  let list = [];
+  try { const r = await req('/api/airports'); list = (r.airports || []); } catch(e){ return; }
+  if (!list.length){ box.innerHTML = '<div class="empty">还没有添加机场，去「订阅」页添加</div>'; return; }
+  box.innerHTML = list.map(a => {
+    const used = (a.upload || 0) + (a.download || 0);
+    const total = a.total || 0;
+    const pct = total > 0 ? Math.min(100, used / total * 100) : 0;
+    let expireTxt = '—', leftTxt = '';
+    if (a.expire){
+      const d = new Date(a.expire * 1000);
+      expireTxt = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+      const days = Math.ceil((a.expire * 1000 - Date.now()) / 86400000);
+      leftTxt = days > 0 ? ('剩余 ' + days + ' 天') : '已到期';
+    }
+    return '<div class="it">'
+      + '<div class="hd"><span class="ic"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 18a4.5 4.5 0 0 0 .4-9A6 6 0 0 0 6.3 9.3 3.9 3.9 0 0 0 6.5 18z"/><path d="M12 11.5v5.5"/><path d="M9.6 13.9 12 11.5l2.4 2.4"/></svg></span>'
+      + '<b>' + esc(a.title || a.name) + '</b>'
+      + '<span class="bd">' + (a.node_count || 0) + ' 节点' + (a.enabled ? '' : ' · 已停用') + '</span></div>'
+      + '<div class="ln"><span class="k">来自</span><span class="v">' + esc(a.host || a.url) + '</span></div>'
+      + '<div class="ln"><span class="k">更新时间</span><span class="v">' + tstr(a.updated_at) + '</span></div>'
+      + '<div class="ln"><span class="k">已用 / 总量</span><span class="v">' + (a.total ? (fmtBx(used) + ' / ' + fmtBx(total)) : '机场未提供') + '</span></div>'
+      + (a.total ? '<div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>'
+        + '<div class="pct"><span>' + pct.toFixed(0) + '%</span><span>↑' + fmtB(a.upload || 0) + '　↓' + fmtB(a.download || 0) + '</span></div>' : '')
+      + '<div class="ln" style="margin-top:6px"><span class="k">到期时间</span><span class="v">' + expireTxt
+      + (leftTxt ? ' <span style="color:var(--dim)">（' + leftTxt + '）</span>' : '') + '</span></div>'
+      + '</div>';
+  }).join('');
+}
+
+async function loadAirports(){
+  const r = await req('/api/airports');
+  if (!r.ok) return toast(r.error || '读取失败', true);
+  airports = r.airports || [];
+  const box = $('#apList');
+  const sel = $('#apFilter');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">全部机场</option>' + airports.map(a =>
+    '<option value="' + a.id + '">' + esc(a.name) + '</option>').join('');
+  sel.value = cur;
+  $('#navAirports').textContent = airports.length;
+  if (!airports.length){ box.innerHTML = '<div class="empty">还没有机场，先在上面添加</div>'; renderNodes(); return; }
+  box.innerHTML = airports.map(a => '<div class="apc"><div class="info">'
+    + '<div class="t">' + esc(a.name) + ' ' + (a.enabled ? '<span class="tag ok">启用</span>' : '<span class="tag off">已停用</span>')
+    + (a.error ? ' <span class="tag err">有错误</span>' : '') + '</div>'
+    + '<div class="u">' + esc(a.url) + '</div>'
+    + '<div class="s">' + a.node_count + ' 个节点'
+    + (a.rule_count ? (' · 含 ' + a.rule_count + ' 条规则') : ' · 无自带规则')
+    + ' · 更新于 ' + tstr(a.updated_at)
+    + (a.error ? ' · ' + esc(a.error) : '') + '</div></div>'
+    + '<button class="ghost mini" data-act="update" data-id="' + a.id + '">更新</button>'
+    + '<button class="ghost mini" data-act="edit" data-id="' + a.id + '">编辑</button>'
+    + '<button class="ghost mini" data-act="toggle" data-id="' + a.id + '">' + (a.enabled ? '停用' : '启用') + '</button>'
+    + '<button class="danger mini" data-act="del" data-id="' + a.id + '">删除</button></div>').join('');
+  box.querySelectorAll('button').forEach(btn => btn.onclick = () => apAction(btn.dataset.act, btn.dataset.id));
+  renderNodes();
+}
+async function apAction(act, id){
+  const a = airports.find(x => String(x.id) === String(id));
+  if (!a) return;
+  if (act === 'update'){
+    toast('正在更新「' + a.name + '」…');
+    const r = await post('/api/airports/update', {id});
+    toast(r.ok ? ('已更新，' + r.updated.node_count + ' 个节点') : (r.error || '更新失败'), !r.ok);
+  } else if (act === 'toggle'){
+    const r = await post('/api/airports/toggle', {id});
+    toast(r.ok ? (r.enabled ? '已启用' : '已停用') : (r.error || '操作失败'), !r.ok);
+  } else if (act === 'del'){
+    if (!confirm('删除机场「' + a.name + '」？')) return;
+    const r = await post('/api/airports/delete', {id});
+    toast(r.ok ? '已删除' : (r.error || '删除失败'), !r.ok);
+  } else if (act === 'edit'){
+    const name = prompt('机场名称', a.name);
+    if (name === null) return;
+    const url = prompt('订阅地址', a.url);
+    if (url === null) return;
+    const r = await post('/api/airports/save', {id: a.id, name: name, url: url});
+    toast(r.ok ? '已保存并更新' : (r.error || '保存失败'), !r.ok);
+  }
+  await loadState(); await loadAirports(); await loadNodes();
+}
+$('#btnAddAp').onclick = async () => {
+  const url = $('#newApUrl').value.trim();
+  const name = $('#newApName').value.trim();
+  if (!url) return toast('请填写订阅地址', true);
+  const b = $('#btnAddAp'); b.disabled = true; b.textContent = '更新中…';
+  try{
+    const r = await post('/api/airports/save', {name: name, url: url});
+    if (r.ok){ toast('已添加，解析到 ' + r.updated.node_count + ' 个节点'); $('#newApUrl').value = ''; $('#newApName').value = ''; }
+    else toast(r.error || '添加失败', true);
+  } finally { b.disabled = false; b.textContent = '添加并更新'; }
+  await loadState(); await loadAirports(); await loadNodes();
+};
+
+/* ---------------- 连接 ---------------- */
+async function loadConns(){
+  if (view !== 'conns') return;
+  const r = await req('/api/connections');
+  if (!r.ok) return;
+  $('#cCount').textContent = (r.connections || []).length;
+  $('#navConns').textContent = (r.connections || []).length;
+  $('#cUp').textContent = fmtB(r.upload_total);
+  $('#cDown').textContent = fmtB(r.download_total);
+  const rows = r.connections || [];
+  if (!rows.length){
+    $('#connRows').innerHTML = '<tr><td colspan="9"><div class="empty">暂无活动连接</div></td></tr>';
+    return;
+  }
+  $('#connRows').innerHTML = rows.map(c => '<tr>'
+    + '<td title="' + esc((c.source || '本机') + (c.inbound ? (' · ' + c.inbound) : '')) + '">'
+    +   (c.src_host
+          ? '<b>' + esc(c.src_host) + '</b><br><span class="mini2">' + esc(c.source || '本机') + '</span>'
+          : '<span class="mono">' + esc(c.source || '本机') + '</span>')
+    + '</td>'
+    + '<td title="' + esc(c.dest) + '">' + esc(c.host || c.dest) + '</td>'
+    + '<td>' + esc(c.network) + '</td>'
+    + '<td title="' + esc(c.rule) + '">' + esc(c.rule || '—') + '</td>'
+    + '<td title="' + esc(c.chain) + '">' + esc(c.chain || '—') + '</td>'
+    + '<td class="num">' + fmtB(c.upload) + '</td>'
+    + '<td class="num">' + fmtB(c.download) + '</td>'
+    + '<td class="num">' + fmtTime(c.start) + '</td>'
+    + '<td><button class="ghost mini" data-cid="' + esc(c.id) + '">断开</button></td></tr>').join('');
+  $$('#connRows button[data-cid]').forEach(b => b.onclick = async () => {
+    await post('/api/connections/close', {id: b.dataset.cid});
+    loadConns();
+  });
+}
+$('#btnConnRefresh').onclick = loadConns;
+$('#btnConnCloseAll').onclick = async () => {
+  if (!confirm('断开全部活动连接？')) return;
+  await post('/api/connections/closeall', {});
+  loadConns();
+};
+
+/* ---------------- 规则 ---------------- */
+function renderRules(){
+  const kw = ($('#ruleSearch').value || '').toLowerCase().trim();
+  const list = rules.filter(r => !kw || (r.type + ' ' + r.payload + ' ' + r.proxy).toLowerCase().includes(kw));
+  $('#ruleCount').textContent = list.length + ' / ' + rules.length + ' 条';
+  if (!list.length){ $('#ruleRows').innerHTML = '<tr><td colspan="4"><div class="empty">没有匹配的规则</div></td></tr>'; return; }
+  $('#ruleRows').innerHTML = list.slice(0, 800).map((r, i) => '<tr>'
+    + '<td class="num" style="text-align:left;color:var(--dim)">' + (rules.indexOf(r) + 1) + '</td>'
+    + '<td>' + esc(r.type) + '</td><td class="mono">' + esc(r.payload || '—') + '</td>'
+    + '<td>' + esc(r.proxy) + '</td></tr>').join('');
+}
+async function loadRules(){
+  const r = await req('/api/rules');
+  if (!r.ok) return toast(r.error || '规则读取失败', true);
+  rules = r.rules || [];
+  renderRules();
+}
+$('#ruleSearch').oninput = renderRules;
+$('#btnRulesRefresh').onclick = loadRules;
+
+/* ---------------- 设置 / 通用 ---------------- */
+let mirrorRes = {};            // id -> {ok, ms, error}
+function renderMirrorOptions(mirrors, selected){
+  const sel = $('#coreMirror');
+  const head = ['<option value="none">不使用加速（直连 GitHub）</option>',
+                '<option value="auto">自动选择最快可用通道</option>'];
+  sel.innerHTML = head.concat((mirrors || []).filter(m => m.id !== 'none').map(m => {
+    const r = mirrorRes[m.id];
+    let tag = '';
+    if (r) tag = r.ok ? ('（' + r.ms + ' ms 可用）') : '（不可用）';
+    return '<option value="' + esc(m.id) + '">' + esc(m.name) + tag + '</option>';
+  })).join('');
+  sel.value = (selected && [...sel.options].some(o => o.value === selected)) ? selected : 'none';
+}
+async function loadMirrors(){
+  try {
+    const r = await req('/api/core/mirrors');
+    if (!r.ok) return;
+    window.__mirrors = r.mirrors || [];
+    renderMirrorOptions(window.__mirrors, r.selected || 'none');
+    if (r.error) $('#mirrorMsg').textContent = r.error;
+  } catch(e){}
+}
+$('#coreMirror').onchange = async () => {
+  const v = $('#coreMirror').value;
+  try {
+    const r = await post('/api/core/mirror', {mirror: v});
+    if (r.ok) $('#mirrorMsg').textContent = '已选用：' + (v === 'none' ? '直连 GitHub' : (v === 'auto' ? '自动选择' : r.name));
+    else toast(r.error || '保存失败', true);
+  } catch(e){ toast('保存失败：' + e.message, true); }
+};
+$('#btnMirrorTest').onclick = async () => {
+  const btn = $('#btnMirrorTest');
+  btn.disabled = true; btn.textContent = '测速中…';
+  $('#mirrorMsg').textContent = '正在用真实内核包地址逐个试连，约 10 秒…';
+  try {
+    const r = await post('/api/core/mirrors/test', {mirror: 'all'});
+    if (!r.ok){ $('#mirrorMsg').textContent = r.error || '测速失败'; return; }
+    mirrorRes = {};
+    (r.results || []).forEach(x => mirrorRes[x.id] = x);
+    renderMirrorOptions(window.__mirrors || r.results, $('#coreMirror').value);
+    const good = (r.results || []).filter(x => x.ok).sort((a, b) => a.ms - b.ms);
+    $('#mirrorMsg').textContent = good.length
+      ? ('可用 ' + good.length + '/' + r.total + '，最快 ' + good[0].name + ' ' + good[0].ms + ' ms')
+      : ('全部不可用（' + r.total + ' 个通道），建议稍后再试或直接填代理下载');
+  } catch(e){
+    $('#mirrorMsg').textContent = '测速失败：' + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = '测试各通道速度';
+  }
+};
+
+$('#btnCoreCheck').onclick = async () => {
+  const btn = $('#btnCoreCheck');
+  btn.disabled = true; btn.textContent = '检测中…';
+  $('#coreHint').textContent = '正在查询 GitHub 最新版本…';
+  try {
+    const r = await req('/api/core/version');
+    $('#coreNow').textContent = r.current ? ('v' + r.current) : '未安装';
+    if (r.error){
+      $('#coreLatest').textContent = '';
+      $('#coreHint').textContent = r.error;
+      $('#btnCoreUpdate').style.display = 'none';
+    } else if (r.has_update){
+      $('#coreLatest').textContent = '最新 v' + r.latest;
+      $('#coreHint').textContent = '发现新版本 v' + r.latest + '（当前 v' + r.current + '，适配 ' + (r.platform || 'linux/amd64') + '），可下载并更新。';
+      $('#btnCoreUpdate').style.display = '';
+      $('#btnCoreUpdate').dataset.version = r.latest;
+    } else {
+      $('#coreLatest').textContent = '最新 v' + r.latest;
+      $('#coreHint').textContent = '已是最新版本（' + (r.platform || 'linux/amd64') + '）。';
+      $('#btnCoreUpdate').style.display = 'none';
+    }
+  } catch(e){
+    $('#coreHint').textContent = '检测失败：' + e.message;
+  }
+  btn.disabled = false; btn.textContent = '检测最新版';
+};
+
+$('#btnCoreUpdate').onclick = async () => {
+  const btn = $('#btnCoreUpdate');
+  const ver = btn.dataset.version || '';
+  if (!confirm('将下载 mihomo v' + ver + ' 并替换当前内核，期间代理会短暂中断。继续？')) return;
+  btn.disabled = true; btn.textContent = '更新中…';
+  $('#coreHint').textContent = '正在下载并安装 v' + ver + '，请稍候（约 10–60 秒）…';
+  try {
+    const r = await post('/api/core/update', {mirror: $('#coreMirror').value || 'none'});
+    if (r.ok){
+      $('#coreNow').textContent = 'v' + r.version;
+      $('#coreHint').textContent = '已更新到 v' + r.version + (r.previous ? '（原 v' + r.previous + '）' : '')
+        + (r.mirror_name ? '，通道 ' + r.mirror_name : '') + '，内核已重启。';
+      btn.style.display = 'none';
+      toast('内核已更新到 v' + r.version);
+      loadState();
+    } else {
+      $('#coreHint').textContent = '更新失败：' + (r.error || '未知错误');
+      toast(r.error || '更新失败', true);
+    }
+  } catch(e){
+    $('#coreHint').textContent = '更新失败：' + e.message;
+  }
+  btn.disabled = false; btn.textContent = '下载并更新内核';
+};
+
+let pendingRuleSrc = null;   // 规则来源先选中，点「保存规则来源」才真正生效
+$$('#ruleSourceSwitch button').forEach(b => b.onclick = () => {
+  pendingRuleSrc = b.dataset.src;
+  $$('#ruleSourceSwitch button').forEach(x => x.classList.toggle('act', x.dataset.src === pendingRuleSrc));
+  $('#ruleSourceHint').textContent = (pendingRuleSrc === 'airport')
+    ? '跟随机场规则（保存后生效）。'
+    : '局域网与国内直连，其余走代理。';
+});
+$('#btnSavePorts').onclick = async () => {
+  const btn = $('#btnSavePorts');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const r = await post('/api/settings', {
+    proxy_port: parseInt($('#setProxyPort').value || '0'),
+    web_port: parseInt($('#setWebPort').value || '0')
+  });
+  btn.disabled = false;
+  if (r.ok && r.changed_web_port){
+    toast('端口已保存，面板正在重启，稍后请用新端口 ' + r.web_port + ' 访问');
+  } else {
+    toast(r.ok ? ('端口已保存' + (r.changed_port ? '，代理端口已生效' : '')) : (r.error || '保存失败'), !r.ok);
+  }
+  loadState();
+};
+$('#btnSaveRuleSrc').onclick = async () => {
+  const src = pendingRuleSrc || state.rule_source || 'builtin';
+  const r = await post('/api/settings', {rule_source: src});
+  toast(r.ok ? '规则来源已保存' : (r.error || '保存失败'), !r.ok);
+  if (r.ok) pendingRuleSrc = null;
+  loadState();
+  if (view === 'rules') setTimeout(loadRules, 900);
+};
+$('#btnSaveAuto').onclick = async () => {
+  const r = await post('/api/settings', {auto_update_hours: parseFloat($('#setAuto').value || '0')});
+  toast(r.ok ? '自动更新已保存' : (r.error || '保存失败'), !r.ok);
+  loadState();
+};
+$('#btnPw').onclick = async () => {
+  const a = $('#pwNew').value, b = $('#pwNew2').value;
+  if (a.length < 6) return toast('新密码至少 6 位', true);
+  if (a !== b) return toast('两次输入的密码不一致', true);
+  const r = await post('/api/password', {new: a, new2: b});
+  if (!r.ok) return toast(r.error || '修改失败', true);
+  $('#pwNew').value = ''; $('#pwNew2').value = '';
+  toast('密码已修改，下次登录用新密码');
+};
+$('#btnRestart').onclick = async () => {
+  const r = await post('/api/restart', {});
+  toast(r.ok ? '内核已重启' : ('重启失败：' + (r.error || '')), !r.ok);
+  setTimeout(() => { loadState(); loadNodes(); }, 1500);
+};
+$$('#modeSwitch button, #modeSwitch2 button').forEach(b => b.onclick = async () => {
+  const r = await post('/api/mode', {mode: b.dataset.mode});
+  const mtxt = {rule: '规则模式', global: '全局模式', direct: '直连模式'};
+  toast(r.ok ? ('已切换为' + (mtxt[b.dataset.mode] || '规则模式')) : (r.error || '切换失败'), !r.ok);
+  loadState();
+  if (view === 'rules') setTimeout(loadRules, 800);
+});
+
+async function loadLog(){
+  $('#logBox').textContent = '加载中…';
+  const r = await req('/api/log?lines=' + ($('#logLines').value || 400));
+  $('#logBox').textContent = r.log || '(暂无日志)';
+  $('#logBox').scrollTop = $('#logBox').scrollHeight;
+}
+$('#btnLogRefresh').onclick = loadLog;
+
+$('#btnLogin').onclick = async () => {
+  const btn = $('#btnLogin');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try{
+    const r = await post('/api/login', {password: $('#lgPass').value});
+    if (!r.ok){                       // 密码错：清空并重新聚焦，停在输入密码的位置
+      authed = false; maskOn = true;
+      $('#lgPass').value = '';
+      $('#lgPass').focus();
+      return toast(r.error || '登录失败', true);
+    }
+    $('#lgPass').value = '';
+    authed = true; maskOn = false;
+    loginGrace = Date.now() + 3000;   // 3 秒内忽略迟到的 401
+    $('#loginMask').classList.remove('show');
+    go('home');                       // 登录完成固定回首页
+    window.scrollTo(0, 0);
+    await loadAll();
+  } finally {
+    btn.disabled = false;
+  }
+};
+$('#lgPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btnLogin').click(); });
+$('#btnLogout').onclick = async () => {
+  try { await post('/api/logout'); } catch(e){}
+  authed = false; loginGrace = 0;
+  // 先把界面切回登录态再跳转：用 replace 打开干净的 "/"，
+  // 不再 reload 当前地址，避免浏览器重放上一次请求或带上异常 URL
+  try {
+    $('#loginMask').classList.add('show');
+    $('#lgPass').value = '';
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('show'));
+  } catch(e){}
+  location.replace('/');
+};
+
+async function loadAll(){
+  try{ await loadState(); await loadAirports(); await loadNodes(); await loadStats(); }catch(e){}
+}
+window.addEventListener('resize', () => { if (view === 'home') drawChart(); });
+if (location.hash) go(location.hash.slice(1));
+loadAll();
+const safe = fn => () => { try { const p = fn(); if (p && p.catch) p.catch(() => {}); } catch(e){} };
+setInterval(safe(() => { if (!document.hidden && authed) loadStats(); }), 2000);
+setInterval(safe(() => { if (!document.hidden && authed && !testing) loadState(); }), 15000);
+setInterval(safe(() => { if (!document.hidden && authed && view === 'proxies') loadNodes(); }), 30000);
+setInterval(safe(() => { if (!document.hidden && authed && view === 'rules') loadRules(); }), 60000);
+</script>
+</body>
+</html>

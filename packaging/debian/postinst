@@ -1,0 +1,56 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  configure)
+    mkdir -p /var/log/webclash /etc/webclash /etc/mihomo/providers
+    # 内核只在首次安装时落地，升级包不覆盖已升级过的内核，避免降级
+    if [ ! -x /opt/webclash/bin/mihomo ] && [ -f /opt/webclash/bin/mihomo.dist ]; then
+      cp -f /opt/webclash/bin/mihomo.dist /opt/webclash/bin/mihomo
+    fi
+    chmod 755 /opt/webclash/bin/mihomo 2>/dev/null || true
+    # 旧版本遗留的空 provider，已由 ap<id>.yaml 取代，顺手清掉
+    if [ -f /etc/mihomo/providers/airport.yaml ]; then
+      case "$(cat /etc/mihomo/providers/airport.yaml)" in
+        "proxies: []") rm -f /etc/mihomo/providers/airport.yaml ;;
+      esac
+    fi
+
+    NEWPW=""
+    if [ ! -f /etc/webclash/config.json ]; then
+      NEWPW="888888"
+      python3 - <<'PYEOF'
+import secrets, importlib.util
+spec = importlib.util.spec_from_file_location("panel", "/opt/webclash/app.py")
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+conf = dict(m.DEFAULT_CONF)
+conf["secret"] = secrets.token_hex(16)
+m.save_conf(conf)
+m.ensure_baseline(conf)
+m.write_mihomo_config(conf, 0)
+PYEOF
+    fi
+
+    systemctl daemon-reload || true
+    systemctl enable mihomo.service webclash.service >/dev/null 2>&1 || true
+    systemctl restart mihomo.service || true
+    systemctl restart webclash.service || true
+
+    IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+    echo "=========================================================="
+    echo "  WebClash 已安装"
+    echo "    Web 管理 : http://${IP:-<服务器IP>}:36688"
+    echo "    登录方式 : 只需密码（无用户名）"
+    if [ -n "$NEWPW" ]; then
+      echo "    初始密码 : $NEWPW"
+    else
+      echo "    初始密码 : (沿用已有配置，未重置)"
+    fi
+    echo "    代理端口 : 7890  (HTTP/SOCKS 混合，局域网可直连)"
+    echo "=========================================================="
+    ;;
+  abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+esac
+exit 0

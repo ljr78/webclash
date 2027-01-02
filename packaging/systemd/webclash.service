@@ -1,0 +1,17 @@
+[Unit]
+Description=webclash web manager (airport subscription -> mihomo)
+After=network-online.target mihomo.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+ExecStartPre=/bin/mkdir -p /var/log/webclash
+ExecStart=/usr/bin/python3 /opt/webclash/app.py
+Restart=always
+RestartSec=3
+StandardOutput=append:/var/log/webclash/panel.log
+StandardError=append:/var/log/webclash/panel.log
+
+[Install]
+WantedBy=multi-user.target

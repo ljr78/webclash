@@ -1,0 +1,7 @@
+*.deb
+*.tar.gz
+*.zip
+mihomo
+mihomo.dist
+__pycache__/
+*.pyc
